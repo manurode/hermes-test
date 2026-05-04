@@ -2,47 +2,134 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>🚀 Hermes Space Battle</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    touch-action: manipulation;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
   body {
     background: #0a0a1a;
     display: flex;
+    flex-direction: column;
     justify-content: center;
     align-items: center;
-    height: 100vh;
-    overflow: hidden;
     font-family: 'Courier New', monospace;
   }
-  canvas { 
-    display: block; 
+  canvas {
+    display: block;
     border: 2px solid #00ff88;
     box-shadow: 0 0 30px rgba(0,255,136,0.3);
     border-radius: 4px;
+    max-width: 100vw;
+    max-height: 65vh;
   }
   #ui {
-    position: fixed;
-    top: 20px;
-    left: 50%;
-    transform: translateX(-50%);
     color: #00ff88;
-    font-size: 18px;
+    font-size: clamp(14px, 3vw, 18px);
     text-align: center;
     pointer-events: none;
+    margin-bottom: 8px;
   }
-  #ui .score { font-size: 36px; font-weight: bold; }
-  #ui .lives { color: #ff5555; margin-top: 5px; }
-  #ui .info { color: #888; font-size: 12px; margin-top: 8px; }
+  #ui .score { font-size: clamp(28px, 6vw, 36px); font-weight: bold; }
+  #ui .lives { color: #ff5555; margin-top: 2px; }
+  #ui .info { color: #666; font-size: clamp(10px, 2vw, 12px); margin-top: 4px; }
+
+  /* --- Mobile Controls --- */
+  #controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: min(100vw, 600px);
+    padding: 10px 20px;
+    gap: 10px;
+    touch-action: manipulation;
+  }
+  #dpad {
+    display: flex;
+    gap: 15px;
+  }
+  .ctrl-btn {
+    width: clamp(60px, 15vw, 80px);
+    height: clamp(60px, 15vw, 80px);
+    border-radius: 16px;
+    border: 2px solid rgba(0,255,136,0.5);
+    background: rgba(0,255,136,0.1);
+    color: #00ff88;
+    font-size: clamp(24px, 6vw, 36px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.1s, transform 0.1s;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  .ctrl-btn:active, .ctrl-btn.pressed {
+    background: rgba(0,255,136,0.35);
+    transform: scale(0.92);
+  }
+  #fire-btn {
+    border-color: rgba(255,200,0,0.6);
+    background: rgba(255,200,0,0.12);
+    color: #ffcc00;
+    font-size: clamp(18px, 4vw, 24px);
+    font-family: 'Courier New', monospace;
+    font-weight: bold;
+  }
+  #fire-btn:active, #fire-btn.pressed {
+    background: rgba(255,200,0,0.4);
+  }
+  #restart-btn {
+    border-color: rgba(255,80,80,0.6);
+    background: rgba(255,80,80,0.12);
+    color: #ff5050;
+    font-size: clamp(14px, 3vw, 18px);
+    font-family: 'Courier New', monospace;
+    font-weight: bold;
+    padding: 0 20px;
+    width: auto;
+    display: none;
+  }
+  #restart-btn:active {
+    background: rgba(255,80,80,0.35);
+    transform: scale(0.92);
+  }
+
+  /* Show/hide based on device */
+  @media (hover: hover) and (pointer: fine) {
+    /* Desktop: show info text, hide touch controls */
+    #controls { display: none; }
+    #ui .info { display: block; }
+  }
+  @media (hover: none) and (pointer: coarse) {
+    /* Mobile: hide keyboard hint, show touch controls */
+    #ui .info { display: none; }
+    #controls { display: flex; }
+  }
 </style>
 </head>
 <body>
 <div id="ui">
   <div class="score" id="score">0</div>
   <div class="lives" id="lives">❤️❤️❤️</div>
-  <div class="info">⬅️➡️ Mover | [ESPACIO] Disparar | R Reiniciar</div>
+  <div class="info">⬅️➡️ Mover | ESPACIO Disparar | R Reiniciar</div>
 </div>
 <canvas id="game"></canvas>
+<div id="controls">
+  <div id="dpad">
+    <button class="ctrl-btn" id="btn-left">◀</button>
+    <button class="ctrl-btn" id="btn-right">▶</button>
+  </div>
+  <button class="ctrl-btn" id="restart-btn">↺</button>
+  <button class="ctrl-btn" id="fire-btn">FUEGO</button>
+</div>
 
 <script>
 const canvas = document.getElementById('game');
@@ -50,9 +137,10 @@ const ctx = canvas.getContext('2d');
 
 // Responsive canvas
 function resize() {
-  const size = Math.min(window.innerWidth - 20, window.innerHeight - 60, 600);
-  canvas.width = size;
-  canvas.height = size * 1.2;
+  const maxW = Math.min(window.innerWidth - 10, 600);
+  const maxH = Math.min(window.innerHeight - 200, maxW * 1.2);
+  canvas.width = maxW;
+  canvas.height = maxH;
 }
 resize();
 window.addEventListener('resize', resize);
@@ -81,7 +169,7 @@ let fireTimer = 0;
 
 // --- Enemies ---
 const enemies = [];
-const ENEMY_SPAWN_RATE = 45; // frames
+const ENEMY_SPAWN_RATE = 45;
 let enemyTimer = 0;
 const enemyTypes = [
   { w: 30, h: 30, speed: 2, color: '#ff5555', points: 100, shape: 'diamond' },
@@ -92,7 +180,7 @@ const enemyTypes = [
 // --- Particles ---
 const particles = [];
 
-// --- Stars background ---
+// --- Stars ---
 const stars = [];
 for (let i = 0; i < 100; i++) {
   stars.push({
@@ -103,10 +191,51 @@ for (let i = 0; i < 100; i++) {
   });
 }
 
-// --- Input ---
+// --- Input (keyboard + touch) ---
 const keys = {};
 document.addEventListener('keydown', e => { keys[e.code] = true; e.preventDefault(); });
 document.addEventListener('keyup', e => { keys[e.code] = false; e.preventDefault(); });
+
+// Touch control state
+const touchState = { left: false, right: false, fire: false };
+
+function setupTouchButton(id, key) {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+
+  btn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    touchState[key] = true;
+    btn.classList.add('pressed');
+  });
+  btn.addEventListener('pointerup', e => {
+    e.preventDefault();
+    touchState[key] = false;
+    btn.classList.remove('pressed');
+  });
+  btn.addEventListener('pointerleave', e => {
+    touchState[key] = false;
+    btn.classList.remove('pressed');
+  });
+  btn.addEventListener('pointercancel', e => {
+    touchState[key] = false;
+    btn.classList.remove('pressed');
+  });
+}
+
+setupTouchButton('btn-left', 'left');
+setupTouchButton('btn-right', 'right');
+setupTouchButton('fire-btn', 'fire');
+
+// Restart button
+const restartBtn = document.getElementById('restart-btn');
+restartBtn.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (gameOver) resetGame();
+});
+
+// Prevent canvas from intercepting touch events meant for buttons
+canvas.addEventListener('touchstart', e => e.preventDefault());
 
 // --- Helpers ---
 function spawnEnemy() {
@@ -153,13 +282,14 @@ function resetGame() {
   player.init();
   document.getElementById('score').textContent = '0';
   document.getElementById('lives').textContent = '❤️'.repeat(3);
+  restartBtn.style.display = 'none';
 }
 
 // --- Drawing ---
 function drawPlayer() {
   ctx.save();
   ctx.translate(player.x + player.w/2, player.y + player.h/2);
-  
+
   // Engine glow
   const glow = Math.sin(frame * 0.3) * 0.3 + 0.7;
   const gradient = ctx.createLinearGradient(0, player.h/2, 0, player.h/2 + 15);
@@ -171,33 +301,29 @@ function drawPlayer() {
   ctx.lineTo(10, player.h/2);
   ctx.lineTo(0, player.h/2 + 15 + Math.random() * 5);
   ctx.fill();
-  
+
   // Ship body
   ctx.fillStyle = '#00ffaa';
   ctx.beginPath();
-  // Nose
   ctx.moveTo(0, -player.h/2);
-  // Right wing
   ctx.lineTo(player.w/2, player.h/2 - 5);
   ctx.lineTo(player.w/2 - 8, player.h/2);
-  // Bottom
   ctx.lineTo(-player.w/2 + 8, player.h/2);
-  // Left wing
   ctx.lineTo(-player.w/2, player.h/2 - 5);
   ctx.closePath();
   ctx.fill();
-  
+
   // Cockpit
   ctx.fillStyle = '#00ffff';
   ctx.beginPath();
   ctx.ellipse(0, -5, 7, 10, 0, 0, Math.PI * 2);
   ctx.fill();
-  
+
   // Wing accents
   ctx.fillStyle = '#005544';
   ctx.fillRect(-player.w/2 + 10, player.h/2 - 8, 10, 3);
   ctx.fillRect(player.w/2 - 20, player.h/2 - 8, 10, 3);
-  
+
   ctx.restore();
 }
 
@@ -205,7 +331,7 @@ function drawEnemy(e) {
   ctx.save();
   ctx.translate(e.x + e.w/2, e.y + e.h/2);
   ctx.fillStyle = e.color;
-  
+
   if (e.shape === 'diamond') {
     ctx.beginPath();
     ctx.moveTo(0, -e.h/2);
@@ -222,7 +348,6 @@ function drawEnemy(e) {
     ctx.beginPath(); ctx.arc(-5, -3, 3, 0, Math.PI*2); ctx.fill();
     ctx.beginPath(); ctx.arc(5, -3, 3, 0, Math.PI*2); ctx.fill();
   } else {
-    // triangle (pointing down)
     ctx.beginPath();
     ctx.moveTo(-e.w/2, -e.h/2);
     ctx.lineTo(e.w/2, -e.h/2);
@@ -238,7 +363,6 @@ function drawEnemy(e) {
 function drawBullet(b) {
   ctx.fillStyle = '#ffff00';
   ctx.fillRect(b.x, b.y, b.w, b.h);
-  // Glow
   ctx.shadowColor = '#ffff00';
   ctx.shadowBlur = 8;
   ctx.fillRect(b.x, b.y, b.w, b.h);
@@ -258,48 +382,45 @@ function drawStars() {
 function update() {
   frame++;
   if (gameOver) return;
-  
-  // Move player
-  if (keys['ArrowLeft'] || keys['KeyA']) player.x -= player.speed;
-  if (keys['ArrowRight'] || keys['KeyD']) player.x += player.speed;
+
+  // Move player (keyboard + touch)
+  if (keys['ArrowLeft'] || keys['KeyA'] || touchState.left) player.x -= player.speed;
+  if (keys['ArrowRight'] || keys['KeyD'] || touchState.right) player.x += player.speed;
   player.x = Math.max(0, Math.min(W() - player.w, player.x));
-  
-  // Shoot
+
+  // Shoot (keyboard + touch)
   fireTimer--;
-  if ((keys['Space'] || keys['KeyJ']) && fireTimer <= 0) {
+  if ((keys['Space'] || keys['KeyJ'] || touchState.fire) && fireTimer <= 0) {
     fireBullet();
     fireTimer = FIRE_COOLDOWN;
   }
-  
+
   // Spawn enemies
   enemyTimer--;
   if (enemyTimer <= 0) {
     spawnEnemy();
     enemyTimer = Math.max(15, ENEMY_SPAWN_RATE - Math.floor(score / 500));
   }
-  
+
   // Move bullets
   for (let i = bullets.length - 1; i >= 0; i--) {
     bullets[i].y -= BULLET_SPEED;
     if (bullets[i].y < -20) bullets.splice(i, 1);
   }
-  
+
   // Move enemies
   for (let i = enemies.length - 1; i >= 0; i--) {
     enemies[i].y += enemies[i].speed;
-    if (enemies[i].y > H() + 50) {
-      enemies.splice(i, 1);
-    }
+    if (enemies[i].y > H() + 50) enemies.splice(i, 1);
   }
-  
-  // Collisions
+
+  // Bullet-enemy collisions
   for (let i = bullets.length - 1; i >= 0; i--) {
     const b = bullets[i];
     for (let j = enemies.length - 1; j >= 0; j--) {
       const e = enemies[j];
       if (b.x < e.x + e.w && b.x + b.w > e.x &&
           b.y < e.y + e.h && b.y + b.h > e.y) {
-        // Hit!
         score += e.points;
         spawnParticles(e.x + e.w/2, e.y + e.h/2, e.color);
         bullets.splice(i, 1);
@@ -309,8 +430,8 @@ function update() {
       }
     }
   }
-  
-  // Player vs enemies
+
+  // Player-enemy collisions
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i];
     if (player.x < e.x + e.w && player.x + player.w > e.x &&
@@ -319,14 +440,15 @@ function update() {
       spawnParticles(player.x + player.w/2, player.y + player.h/2, '#ff0000', 15);
       enemies.splice(i, 1);
       document.getElementById('lives').textContent = '❤️'.repeat(Math.max(0, lives));
-      
+
       if (lives <= 0) {
         gameOver = true;
         document.getElementById('lives').textContent = '💀 GAME OVER';
+        restartBtn.style.display = 'flex';
       }
     }
   }
-  
+
   // Particles
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
@@ -335,28 +457,28 @@ function update() {
     p.life--;
     if (p.life <= 0) particles.splice(i, 1);
   }
-  
-  // Restart
+
+  // Restart (keyboard fallback)
   if (gameOver && keys['KeyR']) resetGame();
 }
 
 function draw() {
   ctx.fillStyle = '#0a0a1a';
   ctx.fillRect(0, 0, W(), H());
-  
+
   drawStars();
-  
+
   for (const p of particles) {
     ctx.globalAlpha = p.life / 35;
     ctx.fillStyle = p.color;
     ctx.fillRect(p.x, p.y, p.size, p.size);
   }
   ctx.globalAlpha = 1;
-  
+
   for (const b of bullets) drawBullet(b);
   for (const e of enemies) drawEnemy(e);
   if (!gameOver) drawPlayer();
-  
+
   if (gameOver) {
     ctx.fillStyle = 'rgba(0,0,0,0.7)';
     ctx.fillRect(0, 0, W(), H());
@@ -368,7 +490,8 @@ function draw() {
     ctx.font = `${W()/20}px 'Courier New'`;
     ctx.fillText(`Score: ${score}`, W()/2, H()/2 + 25);
     ctx.fillStyle = '#888';
-    ctx.fillText('Press R to restart', W()/2, H()/2 + 55);
+    const isMobile = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+    ctx.fillText(isMobile ? 'Tap ↺ to restart' : 'Press R to restart', W()/2, H()/2 + 55);
   }
 }
 
